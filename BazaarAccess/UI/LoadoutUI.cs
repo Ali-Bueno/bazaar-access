@@ -124,14 +124,20 @@ public class LoadoutUI : BaseUI
     {
         var button = AccessTools.Field(typeof(CosmeticButtonBase), "_buttonComponent").GetValue(item) as ButtonCustom;
         button?.OnMouseClickCustom();
-        Plugin.Instance.StartCoroutine(AnnounceEquipped(item));
+        Plugin.Instance.StartCoroutine(AnnounceEquipped());
     }
 
-    private IEnumerator AnnounceEquipped(CosmeticItem item)
+    // The game rebuilds the item list after a change, so the options must be rebuilt too.
+    private IEnumerator AnnounceEquipped()
     {
         const float equipDelaySeconds = 1f; // the equip request goes to the server
         yield return new WaitForSecondsRealtime(equipDelaySeconds);
-        if (item != null) TolkWrapper.Speak(ItemLabel(item));
+        if (!_inItems || !IsValid()) yield break;
+        int index = Menu.CurrentIndex;
+        Menu.Clear();
+        BuildItems();
+        Menu.SetIndex(index);
+        Menu.ReadCurrentOption();
     }
 
     protected override void OnBack()
