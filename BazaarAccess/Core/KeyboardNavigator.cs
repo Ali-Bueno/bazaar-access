@@ -30,7 +30,7 @@ public class KeyboardNavigator : MonoBehaviour
         }
     }
 
-    private static void ClearUISelection()
+    public static void ClearUISelection()
     {
         var eventSystem = EventSystem.current;
         if (eventSystem != null && eventSystem.currentSelectedGameObject != null)

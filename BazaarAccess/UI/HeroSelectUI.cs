@@ -39,6 +39,8 @@ public class HeroSelectUI : BaseUI
 
     public override void OnFocus()
     {
+        // The game selects the current hero's option here; the Enter that opened the popup would also submit it.
+        KeyboardNavigator.ClearUISelection();
         base.OnFocus();
         TolkWrapper.Speak(Loc.T("ui.heroselect.hint"), interrupt: false);
     }
@@ -57,7 +59,7 @@ public class HeroSelectUI : BaseUI
     {
         string text = data.Name;
         if (IsSelected(data)) text = Loc.T("screen.mainmenu.option_selected", text);
-        if (!data.Owned) text = Loc.T("ui.heroselect.locked", text);
+        if (!data.Unlocked) text = Loc.T("ui.heroselect.locked", text);
         else if (!IsRandom(data) && PlayerPreferences.Data.GetHeroExcludedFromRandom(data.Hero))
             text = Loc.T("ui.heroselect.excluded", text);
         return text;
@@ -87,7 +89,7 @@ public class HeroSelectUI : BaseUI
     // Mirrors HeroRandomExcludeController: only owned heroes can be toggled.
     private static void ToggleRandomExclusion(HeroData data)
     {
-        if (IsRandom(data) || !data.Owned) return;
+        if (IsRandom(data) || !HeroManager.OwnsHero(data.Hero)) return;
 
         bool exclude = !PlayerPreferences.Data.GetHeroExcludedFromRandom(data.Hero);
         PlayerPreferences.Data.SetHeroExcludedFromRandom(data.Hero, exclude);
