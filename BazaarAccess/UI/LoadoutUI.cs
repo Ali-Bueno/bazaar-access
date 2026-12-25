@@ -74,8 +74,9 @@ public class LoadoutUI : BaseUI
     {
         var type = TypeOf(button);
         string category = CollectionScreen.GetCategoryName(type);
-        var manager = Services.Get<CollectionManager>();
-        string equipped = manager != null ? manager.GetEquippedSaleItem(type, Data.SelectedHero).Name : null;
+        // Null while the default is equipped.
+        var item = AccessTools.Method(typeof(CollectionManager), "EquippedLoadoutItem")?.Invoke(null, new object[] { Data.SelectedHero, type });
+        string equipped = item != null ? Traverse.Create(item).Property("Name").GetValue<string>() : null;
         return string.IsNullOrEmpty(equipped) ? category : Loc.T("ui.loadout.category_equipped", category, equipped);
     }
 

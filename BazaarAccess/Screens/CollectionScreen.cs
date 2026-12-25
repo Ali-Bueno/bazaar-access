@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using BazaarAccess.Accessibility;
 using BazaarAccess.Core;
 using BazaarGameShared;
 using BazaarGameShared.Domain.Core.Types;
+using HarmonyLib;
 using TheBazaar;
 using TheBazaar.AppFramework;
 using TheBazaar.Assets.Scripts.ScriptableObjectsScripts;
@@ -49,7 +52,6 @@ public class CollectionScreen : BaseScreen
         _root = root;
         _uiController = uiController;
         TryGetCollectionManager();
-        SetCurrentHeroForCollections();
         LoadCurrentCategory();
         Plugin.Logger.LogInfo($"CollectionScreen created. CollectionManager: {(_collectionManager != null ? "found" : "NULL")}, UIController: {(_uiController != null ? "found" : "NULL")}");
     }
@@ -67,26 +69,6 @@ public class CollectionScreen : BaseScreen
         }
     }
 
-    /// <summary>
-    /// Sets the current hero on CollectionManager so equip operations work correctly.
-    /// The game requires this to be set before calling EquipCollectible.
-    /// </summary>
-    private void SetCurrentHeroForCollections()
-    {
-        if (_collectionManager == null) return;
-
-        try
-        {
-            var selectedHero = Data.SelectedHero;
-            _collectionManager.SetCurrentHero(selectedHero);
-            Plugin.Logger.LogInfo($"CollectionScreen: Set current hero to {selectedHero}");
-        }
-        catch (Exception e)
-        {
-            Plugin.Logger.LogError($"CollectionScreen: Failed to set current hero: {e.Message}");
-        }
-    }
-
     private void LoadCurrentCategory()
     {
         TryGetCollectionManager();
@@ -97,7 +79,7 @@ public class CollectionScreen : BaseScreen
         {
             try
             {
-                _currentItems = _collectionManager.GetPlayerCollectables(collectionType, includeDefault: true);
+                _currentItems = _collectionManager.GetPlayerCollectables(collectionType);
             }
             catch (Exception e)
             {
@@ -158,7 +140,7 @@ public class CollectionScreen : BaseScreen
         }
 
         // Equipped status
-        if (_collectionManager != null && _collectionManager.IsCollectibleOfIDEquipped(item))
+        if (_collectionManager != null && IsEquipped(item))
             parts.Add(Loc.T("screen.collection.equipped"));
 
         return string.Join(", ", parts);
@@ -290,7 +272,7 @@ public class CollectionScreen : BaseScreen
         var item = _currentItems[_currentItemIndex];
 
         // Check if already equipped
-        if (_collectionManager != null && _collectionManager.IsCollectibleOfIDEquipped(item))
+        if (_collectionManager != null && IsEquipped(item))
         {
             TolkWrapper.Speak(Loc.T("screen.collection.already_equipped", item.Name));
             return;
@@ -310,28 +292,41 @@ public class CollectionScreen : BaseScreen
             TolkWrapper.Speak(Loc.T("screen.collection.equipping", item.Name));
 
             // A skin belongs to a specific hero (SkinAssetDataSO.hero). Equip it to THAT
-            // hero, not to Data.SelectedHero (the last hero picked in hero-select), or the
-            // game plays the wrong hero's audio/loadout. Use the explicit-hero overload.
-            if (TryGetSkinHero(item, out var skinHero))
+            // hero, not to Data.SelectedHero, which is all CollectionManager.EquipCollectible supports.
+            if (TryGetSkinHero(item, out var skinHero) && skinHero != Data.SelectedHero)
             {
-                _collectionManager.SetCurrentHero(skinHero);
                 Plugin.Logger.LogInfo($"CollectionScreen: Equipping {item.Name} to its hero {skinHero}");
-                await _collectionManager.EquipCollectible(item, skinHero);
+                await EquipForHero(item, skinHero);
             }
             else
             {
-                // Non-skin collectibles: keep the selected-hero context.
-                SetCurrentHeroForCollections();
                 await _collectionManager.EquipCollectible(item);
             }
 
-            TolkWrapper.Speak(Loc.T("screen.collection.equipped_done", item.Name));
+            // The game reports a refused change in the task's result, not as an exception.
+            TolkWrapper.Speak(Loc.T(IsEquipped(item) ? "screen.collection.equipped_done" : "screen.collection.equip_failed", item.Name));
         }
         catch (Exception e)
         {
             Plugin.Logger.LogError($"Failed to equip item: {e.Message}");
             TolkWrapper.Speak(Loc.T("screen.collection.equip_failed"));
         }
+    }
+
+    private bool IsEquipped(BazaarSaleItem item)
+        => TryGetSkinHero(item, out var hero)
+            ? (bool)AccessTools.Method(typeof(CollectionManager), "IsLoadoutItemEquipped").Invoke(null, new object[] { item, hero })
+            : _collectionManager.IsCollectibleEquipped(item);
+
+    // Same call as CollectionManager.SaveLoadoutItem, with an explicit hero (the session and its types are internal).
+    private static Task EquipForHero(BazaarSaleItem item, EHero hero)
+    {
+        var sessionType = AccessTools.TypeByName("TheBazaar.Auth.AccountSessionCoordinator");
+        var session = AccessTools.Method(typeof(Services), "Get", Type.EmptyTypes, new[] { sessionType }).Invoke(null, null);
+        var sdkHero = AccessTools.Method(typeof(HeroManager), "ToSdkHero").Invoke(null, new object[] { hero });
+        var type = AccessTools.Method(typeof(CollectionManager), "LoadoutType").Invoke(null, new object[] { item.CollectionType });
+        return (Task)AccessTools.Method(sessionType, "SaveLoadoutItem")
+            .Invoke(session, new[] { sdkHero, type, Guid.ParseExact(item.CollectionItemID, "N"), CancellationToken.None });
     }
 
     // BazaarSaleItem.AssetData is internal; read it by reflection to get the skin's hero.

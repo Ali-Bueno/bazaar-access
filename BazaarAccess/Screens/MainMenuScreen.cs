@@ -99,9 +99,6 @@ public class MainMenuScreen : BaseScreen
             if (hud != null) AccessTools.Method(typeof(GemHUDViewComponent), "OnGemButtonClick")?.Invoke(hud, null);
         });
 
-        // The chest store (ChestsHUDViewComponent.ShowPurchaseChestsPrompt), read by PurchasePanelUI.
-        Menu.AddOption(() => Loc.T("screen.mainmenu.buy_chests"), () => UnityEngine.Object.FindObjectOfType<ChestsHUDViewComponent>()?.ShowPurchaseChestsPrompt());
-
         // Challenges is its own scene with no View: open it and attach a challenges-only screen once loaded.
         var challenges = GetField<Selectable>("_challenges");
         if (challenges != null)
@@ -116,15 +113,6 @@ public class MainMenuScreen : BaseScreen
                 () => IsUsable(challenges));
         }
 
-        // Chests now open inside the Collection scene, from the top-bar counter (ChestsHUDViewComponent.RequestChestScene).
-        Menu.AddOption(
-            () => Loc.T("screen.mainmenu.with_count", Loc.T("screen.chestscene.name"),
-                Loc.Plural("screen.battlepass.chest_count", HudAmount<ChestsHUDViewComponent>(), HudAmount<ChestsHUDViewComponent>())),
-            () =>
-            {
-                var hud = UnityEngine.Object.FindObjectOfType<ChestsHUDViewComponent>();
-                if (hud != null) AccessTools.Method(typeof(ChestsHUDViewComponent), "RequestChestScene")?.Invoke(hud, null);
-            });
         AddSceneOptions();
     }
 
