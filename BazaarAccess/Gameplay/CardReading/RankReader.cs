@@ -1,7 +1,9 @@
 using System;
 using BazaarGameShared.Domain.Core.Types;
 using BazaarGameShared.TempoNet.Enums;
+using HarmonyLib;
 using TheBazaar;
+using TheBazaar.AppFramework;
 
 namespace BazaarAccess.Gameplay.CardReading;
 
@@ -12,21 +14,27 @@ internal static class RankReader
 {
     /// <summary>
     /// Gets the player's ranked rank (e.g., "Silver 3", "Gold 1", "Legendary").
-    /// Uses the current client rank cache populated by the game.
+    /// Reads AccountSessionCoordinator.RankStanding (internal), like the game's HeroBannerController.
     /// </summary>
     public static string GetPlayerRank()
     {
         try
         {
-            if (!ClientCache.Rank.HasData) return null;
+            var sessionType = AccessTools.TypeByName("TheBazaar.Auth.AccountSessionCoordinator");
+            var session = AccessTools.Method(typeof(Services), "Get", Type.EmptyTypes, new[] { sessionType })?.Invoke(null, null);
+            var standing = Traverse.Create(session).Property("RankStanding").GetValue();
+            if (standing == null) return null;
 
-            var rank = ClientCache.Rank.Value;
-            string rankName = TheBazaar.Utilities.LocalizableShared.GetLocalizedRank((int)rank.Rank);
+            var sdkRank = Traverse.Create(standing).Property("Rank").GetValue();
+            if (!(AccessTools.Method(typeof(HeroBannerController), "ToClientRank")?.Invoke(null, new[] { sdkRank }) is ERank rank)) return null;
+
+            string rankName = TheBazaar.Utilities.LocalizableShared.GetLocalizedRank((int)rank);
             if (string.IsNullOrEmpty(rankName)) return null;
 
-            if (rank.Rank == ERank.Legendary) return rankName;
-            if (rank.Division > 0) return $"{rankName} {rank.Division}";
-            return rankName;
+            if (rank == ERank.Legendary) return rankName;
+            var progress = Traverse.Create(standing).Property("Progress").GetValue();
+            int division = progress != null ? Traverse.Create(progress).Property("Division").GetValue<int>() : 0;
+            return division > 0 ? $"{rankName} {division}" : rankName;
         }
         catch (Exception ex)
         {
